@@ -6,6 +6,37 @@ import { Services } from '../server/services.js';
 import { Store } from '../server/store.js';
 import { book, config, item, json } from './fixtures.js';
 
+for (const [response, libraries] of Object.entries({
+  'a response without library types': [
+    { id: 1, name: 'eBooks', bookCount: 3 },
+    { id: 2, name: 'Audiobooks', bookCount: 0 },
+  ],
+  'a legacy response with library types': [
+    { id: 1, name: 'eBooks', type: 'books' },
+    { id: 2, name: 'Audiobooks', type: 'books' },
+    { id: 3, name: 'Podcasts', type: 'podcasts' },
+  ],
+})) {
+  test(`BookOrbit discovers book libraries from ${response}`, async (t) => {
+    const c = config().connections;
+    Object.assign(c, {
+      bookorbitUrl: 'http://books.test',
+      bookorbitUsername: 'viewer',
+      bookorbitPassword: 'private-test-secret',
+    });
+    t.mock.method(globalThis, 'fetch', async (input: string) => {
+      const { pathname } = new URL(input);
+      if (pathname === '/api/v1/auth/login') return json({ accessToken: 'test-access-token' });
+      if (pathname === '/api/v1/libraries') return json(libraries);
+      throw new Error(`Unexpected endpoint: ${pathname}`);
+    });
+    assert.deepEqual(await new BookOrbit(c).libraries(), [
+      { id: '1', name: 'eBooks' },
+      { id: '2', name: 'Audiobooks' },
+    ]);
+  });
+}
+
 test('BookOrbit reads every page, distinguishes missing files, and never mutates books', async (t) => {
   const c = config().connections;
   Object.assign(c, {
@@ -30,7 +61,7 @@ test('BookOrbit reads every page, distinguishes missing files, and never mutates
     const payload = init.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url: url.pathname, method: init.method || 'GET', payload });
     if (url.pathname.endsWith('/auth/login')) return json({ accessToken: 'test-access-token' });
-    if (url.pathname.endsWith('/libraries')) return json([{ id: 1, type: 'books' }]);
+    if (url.pathname.endsWith('/libraries')) return json([{ id: 1, name: 'eBooks', bookCount: 1 }]);
     if (url.pathname.endsWith('/books'))
       return json({
         items: payload.pagination.page === 0 ? [make(1)] : [make(2, 'missing')],

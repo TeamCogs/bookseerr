@@ -37,8 +37,9 @@ export class BookOrbit implements LibraryAdapter {
     ).slice(0, 12);
   }
   async libraries(): Promise<LibraryChoice[]> {
+    // BookOrbit 3.7 removed the library type when it dropped podcast support.
     return array(await readJson(await this.response('/libraries')))
-      .filter((library) => library.type === 'books')
+      .filter((library) => library.type === undefined || library.type === 'books')
       .map((library) => {
         if (!Number.isSafeInteger(library.id) || library.id <= 0)
           throw new IntegrationError('BookOrbit returned an invalid library ID.');
